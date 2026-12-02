@@ -59,6 +59,154 @@ public class GameWebSocketHandler {
         return "an observer";
     }
 
+    private void handleMakeMove(Session session, MakeMoveCommand command)
+            throws Exception {
+        AuthData auth = validateMoveAuth(session, command);
+        if (auth == null) {
+            return;
+        }
+        GameData game = gameDAO.getGame(command.getGameID());
+        if (game == null) {
+            connections.sendToSession(session, new ErrorMessage(
+                    "Error: game not found"));
+            return;
+        }
+        String username = auth.username();
+        if (!validatePlayer(game, username)) {
+            connections.sendToUser(
+                    game.gameID(), username,
+                    new ErrorMessage("Error: observers can't move!"));
+            return;
+        }
+        ChessGame chessGame = game.game();
+        if (!validateTurn(chessGame, username, game)) {
+            connections.sendToUser(
+                    game.gameID(), username,
+                    new ErrorMessage("Error: it's not your turn"));
+            return;
+        }
+        if (!executeMove(
+                chessGame,
+                command.getMove(),
+                game.gameID(),
+                username)) {
+            return;
+        }
+        GameData updatedGame = saveUpdatedGame(game, chessGame);
+        broadcastBoardUpdate(updatedGame, chessGame);
+        broadcastMove(updatedGame, username, command.getMove());
+        processGameStatus(updatedGame, chessGame);
+    }
+
+    private AuthData validateMoveAuth(Session session, MakeMoveCommand command)
+            throws Exception {
+        AuthData auth = authDAO.getAuth(command.getAuthToken());
+        if (auth == null) {
+            connections.sendToSession(
+                    session, new ErrorMessage("Error: unauthorized"));
+        }
+        return auth;
+    }
+
+    private boolean validatePlayer(GameData game, String username) {
+        return username.equals(
+                game.whiteUsername()) || username.equals(game.blackUsername());
+    }
+
+    private boolean validateTurn(ChessGame game, String username, GameData gameData) {
+        if (username.equals(gameData.whiteUsername())) {
+            return game.getTeamTurn() == ChessGame.TeamColor.WHITE;
+        }
+        if (username.equals(gameData.blackUsername())) {
+            return game.getTeamTurn() == ChessGame.TeamColor.BLACK;
+        }
+        return false;
+    }
+
+    private boolean executeMove(
+            ChessGame chessGame, ChessMove move, int gameID, String username)
+            throws Exception {
+        try {
+            chessGame.makeMove(move);
+            return true;
+        } catch (Exception ex) {
+            connections.sendToUser(gameID, username, new ErrorMessage(
+                    "Error: invalid move"));
+            return false;
+        }
+    }
+
+    private GameData saveUpdatedGame(GameData game, ChessGame chessGame)
+            throws Exception {
+        GameData updatedGame = new GameData(
+                game.gameID(),
+                game.whiteUsername(),
+                game.blackUsername(),
+                game.gameName(),
+                chessGame);
+        gameDAO.updateGame(updatedGame);
+        return updatedGame;
+    }
+
+    private void broadcastBoardUpdate(GameData game, ChessGame chessGame)
+        throws Exception {
+        connections.broadcast(game.gameID(), new LoadGameMessage(chessGame));
+    }
+
+    private void broadcastMove(GameData game, String username, ChessMove move) throws Exception {
+        connections.broadcastExcept(
+                game.gameID(), username,
+                new NotificationMessage(username + " moved " + moveToString(move)));
+    }
+
+    private String moveToString(ChessMove move) {
+        return positionToString(
+                move.getStartPosition()) + " to " + positionToString(move.getEndPosition());
+    }
+
+    private String positionToString(ChessPosition pos) {
+        char file = (char) ('a' + pos.getColumn() -1);
+        return file + String.valueOf(pos.getRow());
+    }
+
+    private String getPlayerUsername(GameData game, ChessGame.TeamColor color) {
+        if (color == ChessGame.TeamColor.WHITE) {
+            return game.whiteUsername();
+        }
+        return game.blackUsername();
+    }
+
+    private void processGameStatus(GameData game, ChessGame chessGame) throws Exception {
+        ChessGame.TeamColor currentTurn = chessGame.getTeamTurn();
+        String playerName = getPlayerUsername(game, currentTurn);
+        GameData game1 = new GameData(
+                game.gameID(),
+                game.whiteUsername(),
+                game.blackUsername(),
+                game.gameName(),
+                chessGame);
+        if (chessGame.isInCheckmate(currentTurn)) {
+            connections.broadcast(game.gameID(),new NotificationMessage(
+                    playerName + " is in checkmate"));
+            chessGame.setGameOver(true);
+            gameDAO.updateGame(
+                    game1);
+        }
+        else if (chessGame.isInStalemate(currentTurn)) {
+            connections.broadcast(game.gameID(),
+                    new NotificationMessage(playerName + " is in stalemate"));
+            chessGame.setGameOver(true);
+            gameDAO.updateGame(
+                    game1);
+        }
+        else if (chessGame.isInCheck(currentTurn)) {
+            connections.broadcast(game.gameID(),
+                    new NotificationMessage(playerName + " is in check"));
+        }
+    }
+
+
+
     public void onMessage(Session session, String message) throws Exception {
         UserGameCommand command = gson.fromJson(
                 message, UserGameCommand.class);
@@ -67,7 +215,9 @@ public class GameWebSocketHandler {
                 handleConnect(
                         session,
                         gson.fromJson(message, ConnectCommand.class));
-
+            case MAKE_MOVE ->
+                handleMakeMove(
+                        session, gson.fromJson(message, MakeMoveCommand.class));
         }
     }
 
