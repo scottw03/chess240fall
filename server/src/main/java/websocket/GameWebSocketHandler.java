@@ -235,6 +235,38 @@ public class GameWebSocketHandler {
         session.close();
     }
 
+    private void handleResign(Session session, ResignCommand command) throws Exception {
+        AuthData auth = authenticate(command.getAuthToken());
+        String username = auth.username();
+        GameData game = gameDAO.getGame(command.getGameID());
+        boolean isWhite = game.whiteUsername() != null &&
+                game.whiteUsername().equals(username);
+        boolean isBlack = game.blackUsername() != null &&
+                game.blackUsername().equals(username);
+        if (!isWhite && !isBlack) {
+            connections.sendToSession(session,
+                    new ErrorMessage("Error: observers cannot resign"));
+            return;
+        }
+        ChessGame chessGame = game.game();
+        if (chessGame.isGameOver()) {
+            connections.sendToUser(
+                    game.gameID(),
+                    auth.username(),
+                    new ErrorMessage("Error: game is already over"));
+            return;
+        }
+        chessGame.setGameOver(true);
+        gameDAO.updateGame(
+                new GameData(
+                        game.gameID(),
+                        game.whiteUsername(),
+                        game.blackUsername(),
+                        game.gameName(),
+                        chessGame));
+        connections.broadcast(game.gameID(),
+                new NotificationMessage(auth.username() + " resigned"));
+    }
 
     public void onMessage(Session session, String message) throws Exception {
         UserGameCommand command = gson.fromJson(
@@ -251,7 +283,9 @@ public class GameWebSocketHandler {
                 handleLeave(session,
                             gson.fromJson(message,
                             LeaveCommand.class));
+            case RESIGN ->
+                handleResign(session,
+                        gson.fromJson(message, ResignCommand.class));
         }
     }
-
 }
