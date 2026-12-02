@@ -235,6 +235,7 @@ public class GameWebSocketHandler {
         session.close();
     }
 
+
     public void onMessage(Session session, String message) throws Exception {
         UserGameCommand command = gson.fromJson(
                 message, UserGameCommand.class);
