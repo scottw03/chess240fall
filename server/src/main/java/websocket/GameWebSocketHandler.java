@@ -27,6 +27,48 @@ public class GameWebSocketHandler {
         return auth;
     }
 
+    private void handleConnect(Session session, ConnectCommand command)
+            throws Exception {
+        AuthData auth = authDAO.getAuth(command.getAuthToken());
+        if (auth == null) {
+            connections.sendToSession(session, new ErrorMessage("Error: unauthorized"));
+            return;
+        }
+        GameData game = gameDAO.getGame(command.getGameID());
+        if (game == null) {
+            connections.sendToSession(session, new ErrorMessage("Error: game not found"));
+            return;
+        }
+        String username = auth.username();
+        connections.addConnection(game.gameID(), username, session);
+        connections.sendToSession(session, new LoadGameMessage(game.game()));
+        String role = determineRole(game, username);
+        connections.broadcastExcept(game.gameID(), username,
+                new NotificationMessage(username + " connected as " + role));
+    }
 
+    private String determineRole(GameData game, String username) {
+        if (game.whiteUsername() != null &&
+        game.whiteUsername().equals(username)) {
+            return "white";
+        }
+        if (game.blackUsername() != null &&
+        game.blackUsername().equals(username)) {
+            return "black";
+        }
+        return "an observer";
+    }
+
+    public void onMessage(Session session, String message) throws Exception {
+        UserGameCommand command = gson.fromJson(
+                message, UserGameCommand.class);
+        switch (command.getCommandType()) {
+            case CONNECT ->
+                handleConnect(
+                        session,
+                        gson.fromJson(message, ConnectCommand.class));
+
+        }
+    }
 
 }
