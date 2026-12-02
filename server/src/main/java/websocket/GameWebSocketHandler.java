@@ -205,7 +205,35 @@ public class GameWebSocketHandler {
         }
     }
 
-
+    private void handleLeave(Session session, LeaveCommand command) throws Exception {
+        AuthData auth = authenticate(command.getAuthToken());
+        GameData game = gameDAO.getGame(command.getGameID());
+        String username = auth.username();
+        boolean playerLeft = false;
+        String white = game.whiteUsername();
+        String black = game.blackUsername();
+        if (username.equals(white)) {
+            white = null;
+            playerLeft = true;
+        }
+        if (username.equals(black)) {
+            black = null;
+            playerLeft = true;
+        }
+        if (playerLeft) {
+            GameData updated = new GameData(
+                    game.gameID(),
+                    white,
+                    black,
+                    game.gameName(),
+                    game.game());
+            gameDAO.updateGame(updated);
+        }
+        connections.removeConnection(game.gameID(), username);
+        connections.broadcast(game.gameID(), new NotificationMessage(
+                username + " left the game"));
+        session.close();
+    }
 
     public void onMessage(Session session, String message) throws Exception {
         UserGameCommand command = gson.fromJson(
@@ -218,6 +246,10 @@ public class GameWebSocketHandler {
             case MAKE_MOVE ->
                 handleMakeMove(
                         session, gson.fromJson(message, MakeMoveCommand.class));
+            case LEAVE ->
+                handleLeave(session,
+                            gson.fromJson(message,
+                            LeaveCommand.class));
         }
     }
 
