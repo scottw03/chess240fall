@@ -1,6 +1,8 @@
 package client;
 
 import java.util.Scanner;
+import chess.*;
+import ui.BoardRenderer;
 
 public class Repl {
     private final ChessClient client;
@@ -67,6 +69,7 @@ public class Repl {
         switch (client.getState()) {
             case PRELOGIN -> executePrelogin(command);
             case POSTLOGIN -> executePostlogin(command);
+            case GAMEPLAY -> executeGameplay(command);
         }
     }
 
@@ -245,5 +248,100 @@ public class Repl {
         }
         return scanner.nextLine();
     }
+
+    private void executeGameplay(String command) throws Exception {
+        switch (command) {
+            case "help" -> printGameplayHelp();
+            case "redraw" -> redrawBoard();
+            case "move" -> makeMove();
+            case "highlight" -> highlightMoves();
+            case "resign" -> resignGame();
+            case "leave" -> leaveGame();
+            default -> System.out.println("Unknown command.");
+        }
+    }
+
+    private void printGameplayHelp() {
+        System.out.println("""
+                redraw - redraw chess board
+                move - make a move
+                highlight - highlight legal moves
+                leave - leave game
+                resign - resign game
+                help - display commands
+                quit - quit the server
+                """);
+    }
+
+    private void redrawBoard() {
+        ChessGame game = client.getCurrentGame();
+        if (game == null) {
+            return;
+        }
+        ChessGame.TeamColor perspective = ChessGame.TeamColor.WHITE;
+        if ("BLACK".equals(client.getPlayerColor())) {
+            perspective = ChessGame.TeamColor.BLACK;
+        }
+        BoardRenderer.drawBoard(game.getBoard(), perspective);
+    }
+
+    private void makeMove() {
+        try {
+            System.out.print("From (example: e2); ");
+            String start = scanner.nextLine();
+            System.out.print("To (example: e4): ");
+            String end = scanner.nextLine();
+            ChessPosition startPos = parsePosition(start);
+            ChessPosition endPos = parsePosition(end);
+            ChessPiece.PieceType promotion = null;
+            if (isPromotionMove(startPos, endPos)) {
+                promotion = askPromotionPiece();
+            }
+            ChessMove move = new ChessMove(startPos, endPos, promotion);
+            client.makeMove(move);
+        } catch (Exception ex) {
+            System.out.println(ex.getMessage());
+        }
+    }
+
+    private ChessPosition parsePosition(String text) {
+        text = text.trim().toLowerCase();
+        if (text.length() != 2) {
+            throw new IllegalArgumentException("Invalid square");
+        }
+        char file = text.charAt(0);
+        char rank = text.charAt(1);
+        int col = file - 'a' + 1;
+        int row = rank - '0';
+        return new ChessPosition(row, col);
+    }
+
+    private boolean isPromotionMove(ChessPosition start, ChessPosition end) {
+        ChessGame game = client.getCurrentGame();
+        ChessPiece piece = game.getBoard().getPiece(start));
+        if (piece == null || piece.getPieceType() != ChessPiece.PieceType.PAWN) {
+            return false;
+        }
+        return end.getRow() == 1 || end.getRow() == 8;
+    }
+
+    private ChessPiece.PieceType askPromotionPiece() {
+        while (true) {
+            System.out.print(
+                    "Promote to (QUEEN/ROOK/BISHOP/KNIGHT): ");
+            String input =
+                    scanner.nextLine()
+                            .trim()
+                            .toUpperCase();
+            try {
+                return ChessPiece.PieceType.valueOf(input);
+            } catch (IllegalArgumentException ignored) {
+                System.out.println(
+                        "Invalid promotion piece.");
+            }
+        }
+    }
+
+
 
 }
