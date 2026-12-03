@@ -23,7 +23,7 @@ public class Server {
         javalin = Javalin.create(config -> {
                 config.staticFiles.add("web");});
 
-        //create data access objects using SQLDAO classes
+        //create data access objects using SQL DAO classes
         UserDAO userDAO;
         AuthDAO authDAO;
         GameDAO gameDAO;

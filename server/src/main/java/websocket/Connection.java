@@ -27,6 +27,4 @@ public class Connection {
             System.out.println("Send completed");
         }
     }
-
-    public Session getSession() {return session;}
 }

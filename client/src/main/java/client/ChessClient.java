@@ -1,10 +1,12 @@
 package client;
 
+import chess.ChessMove;
 import chess.ChessBoard;
 import chess.ChessGame;
 import model.AuthData;
 import model.GameData;
-import service.results.ListGamesResult;
+import service.results.*;
+import websocket.messages.*;
 import ui.BoardRenderer;
 
 import java.util.ArrayList;
@@ -13,23 +15,62 @@ import java.util.List;
 public class ChessClient {
 
     private final ServerFacade server;
+    private final WebSocketCommunicator ws;
     private String authToken;
+    private String username;
+    private Integer currentGameID;
+    private String playerColor;
+    private boolean observing;
+    private ChessGame currentGame;
     private final List<GameData> listedGames = new ArrayList<>();
     private State state = State.PRELOGIN;
 
     public enum State {
         PRELOGIN,
-        POSTLOGIN
+        POSTLOGIN,
+        GAMEPLAY
     }
 
     // Stores the facade used to communicate with the server
-    public ChessClient(ServerFacade server) {
+    public ChessClient(ServerFacade server) throws Exception {
         this.server = server;
+        this.ws = new WebSocketCommunicator
+                ("ws://localhost:8080/ws",
+                        this);
     }
 
     // Returns the login state
     public State getState() {
         return state;
+    }
+
+    public String getAuthToken() {
+        return authToken;
+    }
+
+    public Integer getCurrentGameID() {
+        return currentGameID;
+    }
+
+    public boolean isObserving() {
+        return observing;
+    }
+
+    public String getPlayerColor() {
+        return playerColor;
+    }
+
+    public ChessGame getCurrentGame() {
+        return currentGame;
+    }
+
+    private void handleLoadGame(LoadGameMessage message) {
+        currentGame = message.getGame();
+        ChessGame.TeamColor perspective = ChessGame.TeamColor.WHITE;
+        if ("BLACK".equals(playerColor)) {
+            perspective = ChessGame.TeamColor.BLACK;
+        }
+        BoardRenderer.drawBoard(message.getGame().getBoard(), perspective);
     }
 
     // Validates registration details and logs in new user
@@ -55,6 +96,7 @@ public class ChessClient {
                         username,
                         password,
                         email);
+        this.username = auth.username();
         this.authToken = auth.authToken();
         this.state = State.POSTLOGIN;
         return "Successfully registered.";
@@ -78,6 +120,7 @@ public class ChessClient {
                 server.login(
                         username,
                         password);
+        this.username = auth.username();
         this.authToken = auth.authToken();
         this.state = State.POSTLOGIN;
         return "Successfully logged in.";
@@ -86,8 +129,12 @@ public class ChessClient {
     // Ends the session and returns client to prelogin state
     public String logout()
             throws Exception {
+        if (state == State.GAMEPLAY) {
+            leaveGame();
+        }
         server.logout(authToken);
         authToken = null;
+        username = null;
         listedGames.clear();
         state = State.PRELOGIN;
         return "Logged out.";
@@ -134,6 +181,8 @@ public class ChessClient {
                 normalizedColor,
                 game.gameID(),
                 authToken);
+        ws.openConnection();
+        ws.connect(authToken, game.gameID());
 
         ChessGame.TeamColor perspective =
                 normalizedColor.equals("WHITE")
@@ -148,10 +197,50 @@ public class ChessClient {
     // Selects a game and displays initial board to observer
     public void observeGame(int gameNumber) throws Exception {
         GameData game = selectListedGame(gameNumber);
+        ws.openConnection();
+        ws.connect(authToken, game.gameID());
 
         drawInitialBoard(ChessGame.TeamColor.WHITE);
 
         System.out.println("Observing " + game.gameName() + ".");
+    }
+
+    public void resignGame() throws Exception {
+        if (observing) {
+            throw new Exception("Observers cannot resign.");
+        }
+        ws.resign(authToken, currentGameID);
+    }
+
+    public void leaveGame() throws Exception {
+        ws.leave(authToken, currentGameID);
+        currentGameID = null;
+        playerColor = null;
+        observing = false;
+        state = State.POSTLOGIN;
+    }
+
+    public void makeMove(ChessMove move) throws Exception {
+        ws.makeMove(authToken, currentGameID, move);
+    }
+
+    private void handleNotification(NotificationMessage message) {
+        System.out.println(message.getMessage());
+    }
+
+    private void handleError(ErrorMessage message) {
+        System.out.println(message.getErrorMessage());
+    }
+
+    public void notify(ServerMessage message) {
+        switch (message.getServerMessageType()) {
+            case LOAD_GAME ->
+                handleLoadGame((LoadGameMessage) message);
+            case NOTIFICATION ->
+                handleNotification((NotificationMessage) message);
+            case ERROR ->
+                handleError((ErrorMessage) message);
+        }
     }
 
     // Converts displayed game number into game information
