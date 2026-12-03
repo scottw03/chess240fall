@@ -1,6 +1,9 @@
 package ui;
 
 import chess.*;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 
 public class BoardRenderer {
 
@@ -156,4 +159,115 @@ public class BoardRenderer {
                 getPieceSymbol(piece));
     }
 
+    private static void drawHighlightedBoard(
+            ChessBoard board,
+            ChessPosition selected,
+            Collection<ChessMove> legalMoves,
+            ChessGame.TeamColor perspective) {
+        System.out.println();
+        Set<ChessPosition> destinations = new HashSet<>();
+        for (ChessMove move : legalMoves) {
+            destinations.add(move.getEndPosition());
+        }
+        if (perspective == ChessGame.TeamColor.WHITE) {
+            drawHighlightedWhitePerspective(board, selected, destinations);
+        }
+        else {
+            drawHighlightedBlackPerspective(board, selected, destinations);
+        }
+    }
+
+
+    private static void drawHighlightedSquare(
+            ChessPiece piece,
+            int row,
+            int col,
+            ChessPosition current,
+            ChessPosition selected,
+            Set<ChessPosition> destinations) {
+        setSquareColor(row, col, current, selected, destinations);
+        printPieceWithColor(piece);
+    }
+
+    private static void drawHighlightedBoardPerspective(
+            ChessBoard board,
+            ChessPosition selected,
+            Set<ChessPosition> destinations,
+            boolean whitePerspective) {
+        if (whitePerspective) {
+            printColumnHeadersWhite();
+        }
+        else {
+            printColumnHeadersBlack();
+        }
+        int rowStart = whitePerspective ? 8 : 1;
+        int rowEnd = whitePerspective ? 0 : 9;
+        int rowStep = whitePerspective ? -1 : 1;
+        for (int row = rowStart; row != rowEnd; row += rowStep) {
+            System.out.print(
+                    EscapeSequences.SET_BG_COLOR_BLACK +
+                            EscapeSequences.SET_TEXT_COLOR_WHITE +
+                            " " + row + " ");
+
+            int colStart = whitePerspective ? 1 : 8;
+            int colEnd = whitePerspective ? 9 : 0;
+            int colStep = whitePerspective ? 1 : -1;
+            for (int col = colStart; col != colEnd; col += colStep) {
+                ChessPosition current = new ChessPosition(row, col);
+                drawHighlightedSquare(
+                        board.getPiece(current),
+                        row,
+                        col,
+                        current,
+                        selected,
+                        destinations);
+            }
+            System.out.print(
+                    EscapeSequences.SET_BG_COLOR_BLACK +
+                            EscapeSequences.SET_TEXT_COLOR_WHITE +
+                            " " + row + " ");
+            System.out.println();
+        }
+        if (whitePerspective) {
+            printColumnHeadersWhite();
+        }
+        else {
+            printColumnHeadersBlack();
+        }
+    }
+
+    private static void drawHighlightedWhitePerspective(
+            ChessBoard board,
+            ChessPosition selected,
+            Set<ChessPosition> destinations) {
+        drawHighlightedBoardPerspective(board, selected, destinations, true);
+    }
+
+    private static void drawHighlightedBlackPerspective(
+            ChessBoard board,
+            ChessPosition selected,
+            Set<ChessPosition> destinations) {
+        drawHighlightedBoardPerspective(board, selected, destinations, false);
+    }
+
+    private static void setSquareColor(
+            int row,
+            int col,
+            ChessPosition current,
+            ChessPosition selected,
+            Set<ChessPosition> destinations) {
+        boolean lightSquare = (row + col) % 2 != 0;
+        if (current.equals(selected)) {
+            System.out.print(EscapeSequences.SET_BG_COLOR_YELLOW);
+        }
+        else if (destinations.contains(current)) {
+            System.out.print(EscapeSequences.SET_BG_COLOR_GREEN);
+        }
+        else if (lightSquare) {
+            System.out.print(EscapeSequences.SET_BG_COLOR_LIGHT_GREY);
+        }
+        else {
+            System.out.print(EscapeSequences.SET_BG_COLOR_DARK_GREY);
+        }
+    }
 }
