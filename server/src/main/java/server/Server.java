@@ -9,6 +9,8 @@ import io.javalin.*;
 import handler.*;
 import service.*;
 import service.results.ErrorResponse;
+import websocket.GameWebSocketHandler;
+import websocket.messages.ErrorMessage;
 
 public class Server {
 
@@ -33,6 +35,7 @@ public class Server {
             throw new RuntimeException(e);
         }
 
+        GameWebSocketHandler wsHandler = new GameWebSocketHandler(gameDAO, authDAO);
         //pass created objects into service classes
         UserService userService = new UserService(userDAO, authDAO);
         GameService gameService = new GameService(gameDAO, authDAO);
@@ -52,6 +55,32 @@ public class Server {
         javalin.get("/game", gameHandler::listGames);
         javalin.post("/game", gameHandler::createGame);
         javalin.put("/game", gameHandler::joinGame);
+        // websocket
+        javalin.ws("/ws", ws -> {
+            ws.onConnect(ctx -> {
+                ctx.enableAutomaticPings();
+                System.out.println("WebSocket connected");
+            });
+            ws.onClose(ctx -> {
+            System.out.println("Websocket disconnected");
+            System.out.println("Status code: " + ctx.status());
+            System.out.println("Reason: " + ctx.reason());
+            });
+            ws.onError(ctx -> {
+            System.out.println("WEBSOCKET ERROR");
+            if (ctx.error() != null) {
+            ctx.error().printStackTrace();
+            }});
+            ws.onMessage(ctx -> {
+            try {
+            wsHandler.onMessage(ctx.session, ctx.message());
+            } catch (Exception ex) {
+                ex.printStackTrace();
+                ctx.send(gson.toJson(new ErrorMessage(
+                        "Error: " + ex.getMessage())));
+            }
+            });
+        });
         //exceptions
         javalin.exception(Exception.class, (ex, ctx) -> {
             String message = ex.getMessage();
