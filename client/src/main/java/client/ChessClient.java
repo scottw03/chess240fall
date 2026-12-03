@@ -12,7 +12,7 @@ import ui.BoardRenderer;
 import java.util.ArrayList;
 import java.util.List;
 
-public class ChessClient {
+public class ChessClient implements ServerMessageObserver {
 
     private final ServerFacade server;
     private final WebSocketCommunicator ws;
@@ -126,7 +126,7 @@ public class ChessClient {
         return "Successfully logged in.";
     }
 
-    // Ends the session and returns client to prelogin state
+    // Ends the session and returns client to pre login state
     public String logout()
             throws Exception {
         if (state == State.GAMEPLAY) {
