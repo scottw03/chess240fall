@@ -282,6 +282,7 @@ public class ChessClient implements ServerMessageObserver {
         System.out.println(message.getMessage());
     }
 
+
     @Override
     public void notify(ServerMessage message) {
         switch (message.getServerMessageType()) {
