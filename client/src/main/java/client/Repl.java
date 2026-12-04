@@ -360,15 +360,6 @@ public class Repl {
         client.leaveGame();
     }
 
-    private boolean isPromotionMove(ChessPosition start, ChessPosition end) {
-        ChessGame game = client.getCurrentGame();
-        ChessPiece piece = game.getBoard().getPiece(start);
-        if (piece == null || piece.getPieceType() != ChessPiece.PieceType.PAWN) {
-            return false;
-        }
-        return end.getRow() == 1 || end.getRow() == 8;
-    }
-
     private ChessGame.TeamColor determinePerspective() {
         if ("BLACK".equals(client.getPlayerColor())) {
             return ChessGame.TeamColor.BLACK;
