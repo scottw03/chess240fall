@@ -159,13 +159,15 @@ public class GameWebSocketHandler {
 
         if (chessGame.isInCheckmate(turn)) {
             chessGame.setGameOver(true);
-            return player + " is in checkmate";
+            return player + " is in checkmate! The game is over!" +
+                    "Type 'leave' to go back to main screen.";
         }
         if (chessGame.isInStalemate(turn)) {
             chessGame.setGameOver(true);
-            return player + " is in stalemate";
+            return player + " is in stalemate. Bummer, the game's over." +
+            "Type 'leave' to go back to main screen.";
         }
-        return chessGame.isInCheck(turn) ? player + " is in check" : null;
+        return chessGame.isInCheck(turn) ? player + " is in check!" : null;
     }
 
     private void handleLeave(Session session, GameData game,
