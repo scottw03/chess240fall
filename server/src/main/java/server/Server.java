@@ -48,7 +48,6 @@ public class Server {
 
         // register endpoints and exceptions using handlers names
         //endpoints
-        javalin.delete("/db", clearHandler::clear);
         javalin.post("/user", userHandler::register);
         javalin.post("/session", userHandler::login);
         javalin.delete("/db", ctx -> {
