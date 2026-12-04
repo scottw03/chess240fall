@@ -11,6 +11,7 @@ public class ClearHandler {
     public void clear(Context ctx) throws Exception {
         service.clear();
         ctx.status(200);
+        ctx.contentType("application/json");
         ctx.result("{}");
     }
 }

@@ -48,16 +48,15 @@ public class Server {
 
         // register endpoints and exceptions using handlers names
         //endpoints
-        javalin.post("/user", userHandler::register);
-        javalin.post("/session", userHandler::login);
         javalin.delete("/db", ctx -> {
             synchronized (gameDAO) {
                 clearHandler.clear(ctx);
-                if (ctx.status().getCode() < 400) {
-                    wsHandler.resetConnections();
-                }
+                wsHandler.resetConnections();
             }
         });
+        javalin.post("/user", userHandler::register);
+        javalin.post("/session", userHandler::login);
+        javalin.delete("session", userHandler::logout);
         javalin.get("/game", gameHandler::listGames);
         javalin.post("/game", gameHandler::createGame);
         javalin.put("/game", gameHandler::joinGame);

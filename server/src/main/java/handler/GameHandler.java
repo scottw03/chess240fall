@@ -48,6 +48,6 @@ public class GameHandler {
         service.joinGame(request);
         ctx.status(200);
         ctx.result("{}");
-        ctx.contentType("application/join");
+        ctx.contentType("application/json");
     }
 }

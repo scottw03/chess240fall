@@ -29,8 +29,9 @@ public class UserService {
         if (userDAO.getUser(request.username()) != null) {
             throw new Exception("already taken");
         }
+        String passwordHash = BCrypt.hashpw(request.password(), BCrypt.gensalt());
         UserData user = new UserData(
-                request.username(), request.password(), request.email()
+                request.username(), passwordHash, request.email()
         );
         userDAO.createUser(user);
         String token = UUID.randomUUID().toString();

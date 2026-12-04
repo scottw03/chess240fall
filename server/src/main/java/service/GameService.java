@@ -81,22 +81,16 @@ public class GameService {
                 throw new Exception("bad request");
             }
 
-            String username = auth.username();
             boolean wantsWhite = color.equals("WHITE");
             String requestedSeat = wantsWhite ? game.whiteUsername() : game.blackUsername();
-            String oppositeSeat = wantsWhite ? game.blackUsername() : game.whiteUsername();
-
-            if (username.equals(requestedSeat)) {
-                return;
-            }
-            if (requestedSeat != null || username.equals(oppositeSeat)) {
+            if (requestedSeat != null) {
                 throw new Exception("already taken");
             }
 
-            String white = wantsWhite ? username : game.whiteUsername();
-            String black = wantsWhite ? game.blackUsername() : username;
-            gameDAO.updateGame(new GameData(game.gameID(), white, black,
-                    game.gameName(), game.game()));
+            String white = wantsWhite ? auth.username() : game.whiteUsername();
+            String black = wantsWhite ? game.blackUsername() : auth.username();
+            gameDAO.updateGame(new GameData(
+                    game.gameID(), white, black, game.gameName(), game.game()));
         }
     }
 }

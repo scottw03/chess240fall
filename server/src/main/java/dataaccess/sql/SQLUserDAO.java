@@ -52,7 +52,7 @@ public class SQLUserDAO extends SQLDAO implements UserDAO {
             executeUpdate(
                     sql,
                     user.username(),
-                    hashedPassword,
+                    user.password(),
                     user.email()
             );
 
