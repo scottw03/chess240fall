@@ -20,8 +20,13 @@ public class ServerFacade {
     private final String serverUrl;
 
     // Supplies the port on which the local chess server is listening.
-    public ServerFacade(int port) {serverUrl = "http://localhost:" + port;}
+    public ServerFacade(int port) {
+        serverUrl = "http://localhost:" + port;
+    }
 
+    String webSocketUrl() {
+        return "ws://" + URI.create(serverUrl).getRawAuthority() + "/ws";
+    }
     public AuthData register(String username,
                              String password,
                              String email) throws Exception {

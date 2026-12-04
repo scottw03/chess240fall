@@ -51,7 +51,14 @@ public class Server {
         javalin.delete("/db", clearHandler::clear);
         javalin.post("/user", userHandler::register);
         javalin.post("/session", userHandler::login);
-        javalin.delete("/session", userHandler::logout);
+        javalin.delete("/db", ctx -> {
+            synchronized (gameDAO) {
+                clearHandler.clear(ctx);
+                if (ctx.status().getCode() < 400) {
+                    wsHandler.resetConnections();
+                }
+            }
+        });
         javalin.get("/game", gameHandler::listGames);
         javalin.post("/game", gameHandler::createGame);
         javalin.put("/game", gameHandler::joinGame);
@@ -61,11 +68,7 @@ public class Server {
                 ctx.enableAutomaticPings();
                 System.out.println("WebSocket connected");
             });
-            ws.onClose(ctx -> {
-            System.out.println("Websocket disconnected");
-            System.out.println("Status code: " + ctx.status());
-            System.out.println("Reason: " + ctx.reason());
-            });
+            ws.onClose(ctx -> wsHandler.onClose(ctx.session));
             ws.onError(ctx -> {
             System.out.println("WEBSOCKET ERROR");
             if (ctx.error() != null) {

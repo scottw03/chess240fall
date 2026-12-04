@@ -8,88 +8,59 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class ConnectionManager {
+    public record Membership(
+            int gameID, String authToken, String username, String role) {
+        public boolean isObserver() {
+            return "an observer".equals(role);
+        }
+    }
 
     private final Gson gson = new Gson();
-    private final Map<Integer, Map<String, Connection>>
-            gameConnections = new ConcurrentHashMap<>();
+    private final Map<Session, Membership> memberships = new ConcurrentHashMap<>();
 
-    public void addConnection(int gameID,
-                              String username,
-                              Session session) {
-        System.out.println(
-                username + " connected to game " + gameID);
-        gameConnections.computeIfAbsent(gameID,
-                id -> new ConcurrentHashMap<>()).put(username,
-                new Connection(username, session));
+    public Membership getMembership(Session session) {
+        return memberships.get(session);
     }
 
-    public void removeConnection(int gameID, String username) {
-        Map<String, Connection> game = gameConnections.get(gameID);
-        if (game == null) {
-            return;
-        }
-        game.remove(username);
-        if (game.isEmpty()) {
-            gameConnections.remove(gameID);
-        }
-
-        }
-
-    public void sendToUser(
-            int gameID,
-            String username,
-            ServerMessage message) throws Exception {
-        Map<String, Connection> gameMap = gameConnections.get(gameID);
-        if (gameMap == null) {
-            return;
-        }
-        Connection connection = gameMap.get(username);
-        if (connection == null) {
-            return;
-        }
-        connection.send(message);
+    public void addConnection(Session session, Membership membership) {
+        memberships.put(session, membership);
     }
 
-    public void broadcast(
-            int gameID,
-            ServerMessage message)
-            throws Exception {
-        Map<String, Connection> game = gameConnections.get(gameID);
-        if (game == null) {
-            return;
+    public void removeConnection(Session session) {
+        memberships.remove(session);
+    }
+
+    public void clear() {
+        memberships.clear();
+    }
+
+    public void sendToSession(Session session, ServerMessage message) throws Exception {
+        if (session.isOpen()) {
+            session.getRemote().sendString(gson.toJson(message));
         }
-        for (Connection connection : game.values()) {
-            try {
-                connection.send(message);
-            } catch (Exception ex) {
-                ex.printStackTrace();
+    }
+
+    public void broadcast(int gameID, ServerMessage message) {
+        broadcastExcept(gameID, null, message);
+    }
+
+    public void broadcastExcept(int gameID, Session excluded, ServerMessage message) {
+        for (var entry : memberships.entrySet()) {
+            Session session = entry.getKey();
+            Membership membership = entry.getValue();
+            if (membership.gameID() != gameID || session == excluded) {
+                continue;
             }
-        }
-    }
-
-    public void sendToSession(
-            Session session,
-            ServerMessage message)
-        throws Exception {
-        session.getRemote().sendString(gson.toJson(message));
-    }
-
-    public void broadcastExcept(
-            int gameID,
-            String excludedUser,
-            ServerMessage message)
-        throws Exception {
-        Map<String, Connection> game = gameConnections.get(gameID);
-        if (game == null) {
-            return;
-        }
-        for (Connection connection : game.values()) {
-            if (connection.getUsername().equals(excludedUser)) {
+            if (!session.isOpen()) {
+                memberships.remove(session, membership);
                 continue;
             }
             try {
-                connection.send(message);
+                sendToSession(session, message);
             } catch (Exception ex) {
+                if (!session.isOpen()) {
+                    memberships.remove(session, membership);
+                }
                 ex.printStackTrace();
             }
         }

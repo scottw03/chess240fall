@@ -3,6 +3,8 @@ package client;
 import java.util.Scanner;
 import chess.*;
 import ui.BoardRenderer;
+import java.util.List;
+import java.util.Locale;
 
 public class Repl {
     private final ChessClient client;
@@ -28,6 +30,8 @@ public class Repl {
                 }
             } catch (java.util.NoSuchElementException ex) {
                 running = false;
+            } catch (IllegalArgumentException ex) {
+                System.out.println(ex.getMessage());
             } catch (RuntimeException ex) {
                 System.out.println(
                         "Could not complete the command. Please try again.");
@@ -40,13 +44,13 @@ public class Repl {
 
     // Prints a prompt for the current login state
     private void printPrompt() {
-        if (client.getState() ==
-                ChessClient.State.PRELOGIN) {
-            System.out.print("[LOGGED OUT] >>> ");
-        }
-        else {
-            System.out.print("[LOGGED IN] >>> ");
-        }
+        String prompt = switch (client.getState()) {
+            case PRELOGIN -> "[LOGGED OUT] >>> ";
+            case POSTLOGIN -> "[LOGGED IN] >>> ";
+            case GAMEPLAY -> "[GAMEPLAY] >>> ";
+        };
+        System.out.print(prompt);
+        System.out.flush();
     }
 
     // Validates the command and sends it to the appropriate menu
@@ -273,47 +277,87 @@ public class Repl {
                 """);
     }
 
-    private void redrawBoard() {
+    private ChessGame loadedGame() throws Exception {
         ChessGame game = client.getCurrentGame();
         if (game == null) {
-            return;
+            throw new Exception("Please wait for the game board to load.");
         }
-        ChessGame.TeamColor perspective = ChessGame.TeamColor.WHITE;
-        if ("BLACK".equals(client.getPlayerColor())) {
-            perspective = ChessGame.TeamColor.BLACK;
-        }
-        BoardRenderer.drawBoard(game.getBoard(), perspective);
+        return game;
     }
 
-    private void makeMove() {
-        try {
-            System.out.print("From (example: e2); ");
-            String start = scanner.nextLine();
-            System.out.print("To (example: e4): ");
-            String end = scanner.nextLine();
-            ChessPosition startPos = parsePosition(start);
-            ChessPosition endPos = parsePosition(end);
-            ChessPiece.PieceType promotion = null;
-            if (isPromotionMove(startPos, endPos)) {
-                promotion = askPromotionPiece();
+    private void redrawBoard() throws Exception {
+        BoardRenderer.drawBoard(loadedGame().getBoard(), determinePerspective());
+    }
+
+    private void makeMove() throws Exception {
+        if (client.isObserving()) {
+            throw new Exception("Observers cannot move.");
+        }
+
+        ChessGame game = loadedGame();
+        System.out.print("From (example e2): ");
+        ChessPosition start = parsePosition(readLine());
+        System.out.print("To (example e4): ");
+        ChessPosition end = parsePosition(readLine());
+
+        ChessPiece piece = game.getBoard().getPiece(start);
+        if (piece == null) {
+            throw new Exception("There is no piece on that square.");
+        }
+
+        boolean promotes = piece.getPieceType() == ChessPiece.PieceType.PAWN
+                && end.getRow() == (piece.getTeamColor() == ChessGame.TeamColor.WHITE ? 8 : 1);
+        ChessPiece.PieceType promotion = promotes ? askPromotionPiece() : null;
+        client.makeMove(new ChessMove(start, end, promotion));
+    }
+
+    private ChessPosition parsePosition(String input) {
+        String square = input.trim().toLowerCase(Locale.ROOT);
+        if (!square.matches("[a-h][1-8]")) {
+            throw new IllegalArgumentException("Enter a square from a1 to h8.");
+        }
+        return new ChessPosition(square.charAt(1) - '0', square.charAt(0) - 'a' + 1);
+    }
+
+    private ChessPiece.PieceType askPromotionPiece() {
+        while (true) {
+            System.out.print("Promote to QUEEN, ROOK, BISHOP, or KNIGHT: ");
+            String input = readLine().trim().toUpperCase(Locale.ROOT);
+            switch (input) {
+                case "QUEEN", "ROOK", "BISHOP", "KNIGHT":
+                    return ChessPiece.PieceType.valueOf(input);
+                default:
+                    System.out.println("Invalid promotion piece.");
             }
-            ChessMove move = new ChessMove(startPos, endPos, promotion);
-            client.makeMove(move);
-        } catch (Exception ex) {
-            System.out.println(ex.getMessage());
         }
     }
 
-    private ChessPosition parsePosition(String text) {
-        text = text.trim().toLowerCase();
-        if (text.length() != 2) {
-            throw new IllegalArgumentException("Invalid square");
+    private void highlightMoves() throws Exception {
+        ChessGame game = loadedGame();
+        System.out.print("Piece position: ");
+        ChessPosition position = parsePosition(readLine());
+
+        var moves = game.validMoves(position);
+        if (moves == null) {
+            throw new Exception("There is no piece on that square.");
         }
-        char file = text.charAt(0);
-        char rank = text.charAt(1);
-        int col = file - 'a' + 1;
-        int row = rank - '0';
-        return new ChessPosition(row, col);
+
+        BoardRenderer.drawHighlightedBoard(game.getBoard(), position,
+                game.isGameOver() ? List.of() : moves, determinePerspective());
+    }
+
+    private void resignGame() throws Exception {
+        if (client.isObserving()) {
+            throw new Exception("Observers cannot resign.");
+        }
+        System.out.print("Resign and forfeit this game? (yes/no): ");
+        if (readLine().trim().equalsIgnoreCase("yes")) {
+            client.resignGame();
+        }
+    }
+
+    private void leaveGame() throws Exception {
+        client.leaveGame();
     }
 
     private boolean isPromotionMove(ChessPosition start, ChessPosition end) {
@@ -325,60 +369,10 @@ public class Repl {
         return end.getRow() == 1 || end.getRow() == 8;
     }
 
-    private ChessPiece.PieceType askPromotionPiece() {
-        while (true) {
-            System.out.print(
-                    "Promote to (QUEEN/ROOK/BISHOP/KNIGHT): ");
-            String input =
-                    scanner.nextLine()
-                            .trim()
-                            .toUpperCase();
-            try {
-                return ChessPiece.PieceType.valueOf(input);
-            } catch (IllegalArgumentException ignored) {
-                System.out.println(
-                        "Invalid promotion piece.");
-            }
-        }
-    }
-
-    private void highlightMoves() {
-        try {
-            System.out.print("Piece position: ");
-            String square = scanner.nextLine();
-            ChessPosition position = parsePosition(square);
-            ChessGame game = client.getCurrentGame();
-            var moves = game.validMoves(position);
-            if (moves == null || moves.isEmpty()) {
-                System.out.println("No legal moves.");
-                return;
-            }
-            BoardRenderer.drawHighlightedBoard(
-                    game.getBoard(), position, moves, determinePerspective());
-        } catch (Exception ex) {
-            System.out.println(ex.getMessage());
-        }
-    }
-
     private ChessGame.TeamColor determinePerspective() {
         if ("BLACK".equals(client.getPlayerColor())) {
             return ChessGame.TeamColor.BLACK;
         }
         return ChessGame.TeamColor.WHITE;
     }
-
-    private void resignGame() throws Exception {
-        System.out.print("Are you sure? Action cannot be undone... (yes/no); ");
-        String answer = scanner.nextLine();
-        if (answer.equalsIgnoreCase("yes")) {
-            client.resignGame();
-            System.out.println("You resigned and now the game is over.");
-        }
-    }
-
-    private void leaveGame() throws Exception {
-        client.leaveGame();
-        System.out.println("You left the game.");
-    }
-
 }

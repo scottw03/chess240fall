@@ -97,6 +97,9 @@ public class ChessGame {
      */
     public Collection<ChessMove> validMoves(ChessPosition startPosition) {
         //get the piece at the position
+        if (!isBoardSquare(startPosition)) {
+            return null;
+        }
         ChessPiece piece = board.getPiece(startPosition);
         if (piece == null) {
             return null;
@@ -108,6 +111,10 @@ public class ChessGame {
         //for each move in the potential moves, check to see if that
         //move will place you in check and if it is a viable destination
         for (ChessMove move : possibleMoves) {
+            ChessPiece target = board.getPiece(move.getEndPosition());
+            if (target != null && target.getPieceType() == ChessPiece.PieceType.KING) {
+                continue;
+            }
             //make a temporary duplicate board we can do whatever we want with
             ChessBoard tempBoard = copyBoard(board);
             //get the piece you want to move
@@ -128,46 +135,34 @@ public class ChessGame {
         return validMoves;
     }
 
-    /**
-     * Makes a move in the chess game
-     *
-     * @param move chess move to perform
-     * @throws InvalidMoveException if move is invalid
-     */
+    private static boolean isBoardSquare(ChessPosition position) {
+        return position != null
+                && position.getRow() >= 1 && position.getRow() <= 8
+                && position.getColumn() >= 1 && position.getColumn() <= 8;
+    }
+
     public void makeMove(ChessMove move) throws InvalidMoveException {
-        ChessPiece piece = board.getPiece(move.getStartPosition());
-        //if the game is already over, it's invalid
-        if (gameOver) {
+        if (gameOver || move == null
+                || !isBoardSquare(move.getStartPosition())
+                || !isBoardSquare(move.getEndPosition())) {
             throw new InvalidMoveException();
         }
-        //if there is no piece, how can it move
-        if (piece == null) {
+
+        ChessPosition start = move.getStartPosition();
+        ChessPosition end = move.getEndPosition();
+        ChessPiece piece = board.getPiece(start);
+
+        if (piece == null || piece.getTeamColor() != teamTurn
+                || !validMoves(start).contains(move)) {
             throw new InvalidMoveException();
         }
-        //if it's not your turn, screw you
-        if (piece.getTeamColor() != teamTurn) {
-            throw new InvalidMoveException();
-        }
-        //check all the legal moves, and if it's not in there, hang it all
-        Collection<ChessMove> legalMoves = validMoves(move.getStartPosition());
-        if (!legalMoves.contains(move)) {
-            throw new InvalidMoveException();
-        }
-        //if the promotion slot is not empty, it is time to promote a pawn
-        ChessPiece movedPiece = piece;
-        if (move.getPromotionPiece() != null) {
-            movedPiece = new ChessPiece(piece.getTeamColor(), move.getPromotionPiece());
-        }
-        //add the piece to it's new spot, and get rid of the piece at the old spot
-        board.addPiece(move.getEndPosition(), movedPiece);
-        board.addPiece(move.getStartPosition(), null);
-        //if it was just white's turn, make it black's turn instead, and vice versa
-        if (teamTurn == TeamColor.WHITE) {
-            teamTurn = TeamColor.BLACK;
-        }
-        else {
-            teamTurn = TeamColor.WHITE;
-        }
+
+        ChessPiece movedPiece = move.getPromotionPiece() == null
+                ? piece
+                : new ChessPiece(piece.getTeamColor(), move.getPromotionPiece());
+        board.addPiece(end, movedPiece);
+        board.addPiece(start, null);
+        teamTurn = teamTurn == TeamColor.WHITE ? TeamColor.BLACK : TeamColor.WHITE;
     }
 
     //helper function that finds the king piece

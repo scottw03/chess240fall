@@ -75,34 +75,28 @@ public class GameService {
         if (!color.equals("WHITE") && !color.equals("BLACK")) {
             throw new Exception("bad request");
         }
-        GameData game = gameDAO.getGame(request.gameID());
-        if (game == null) {
-            throw new Exception("bad request");
-        }
-        if (color.equals("WHITE")) {
-            if (game.whiteUsername() != null) {
+        synchronized (gameDAO) {
+            GameData game = gameDAO.getGame(request.gameID());
+            if (game == null) {
+                throw new Exception("bad request");
+            }
+
+            String username = auth.username();
+            boolean wantsWhite = color.equals("WHITE");
+            String requestedSeat = wantsWhite ? game.whiteUsername() : game.blackUsername();
+            String oppositeSeat = wantsWhite ? game.blackUsername() : game.whiteUsername();
+
+            if (username.equals(requestedSeat)) {
+                return;
+            }
+            if (requestedSeat != null || username.equals(oppositeSeat)) {
                 throw new Exception("already taken");
             }
-            game = new GameData(
-                    game.gameID(),
-                    auth.username(),
-                    game.blackUsername(),
-                    game.gameName(),
-                    game.game()
-            );
+
+            String white = wantsWhite ? username : game.whiteUsername();
+            String black = wantsWhite ? game.blackUsername() : username;
+            gameDAO.updateGame(new GameData(game.gameID(), white, black,
+                    game.gameName(), game.game()));
         }
-        else if (color.equals("BLACK")) {
-            if (game.blackUsername() != null) {
-                throw new Exception("already taken");
-            }
-            game = new GameData(
-                    game.gameID(),
-                    game.whiteUsername(),
-                    auth.username(),
-                    game.gameName(),
-                    game.game()
-            );
-        }
-        gameDAO.updateGame(game);
     }
 }

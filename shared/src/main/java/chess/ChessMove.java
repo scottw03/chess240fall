@@ -1,6 +1,7 @@
 package chess;
 
 import java.util.Objects;
+import com.google.gson.annotations.SerializedName;
 
 /**
  * Represents moving a chess piece on a chessboard
@@ -10,7 +11,10 @@ import java.util.Objects;
  */
 public class ChessMove {
 
+    @SerializedName(value = "start", alternate = {"startPosition"})
     private final ChessPosition startPosition;
+
+    @SerializedName(value = "end", alternate = {"endPosition"})
     private final ChessPosition endPosition;
     private final ChessPiece.PieceType promotionPiece;
 

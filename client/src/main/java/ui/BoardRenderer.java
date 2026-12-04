@@ -7,10 +7,9 @@ import java.util.Set;
 
 public class BoardRenderer {
 
-    public static void drawBoard(
+    public static synchronized void drawBoard(
             ChessBoard board, ChessGame.TeamColor perspective) {
         System.out.println();
-        System.out.print(EscapeSequences.ERASE_SCREEN);
         if (perspective == ChessGame.TeamColor.BLACK) {
             drawBlack(board);
         }
@@ -159,7 +158,7 @@ public class BoardRenderer {
                 getPieceSymbol(piece));
     }
 
-    public static void drawHighlightedBoard(
+    public static synchronized void drawHighlightedBoard(
             ChessBoard board,
             ChessPosition selected,
             Collection<ChessMove> legalMoves,

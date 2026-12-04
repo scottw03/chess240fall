@@ -34,7 +34,10 @@ public class WebSocketCommunicator {
     }
 
     @OnMessage
-    public void onMessage(String json) {
+    public void onMessage(String json, Session source) {
+        if (source != session) {
+            return;
+        }
         try {
             ServerMessage base = gson.fromJson(json, ServerMessage.class);
             switch (base.getServerMessageType()) {
@@ -61,8 +64,30 @@ public class WebSocketCommunicator {
     }
 
     @OnClose
-    public void onClose(Session session, CloseReason reason) {
-        System.out.println("Disconnected from game.");
+    public void onClose(Session closed, CloseReason reason) {
+        if (session == closed) {
+            session = null;
+            observer.disconnected();
+        }
+    }
+
+    public void closeConnection() throws Exception {
+        Session active = session;
+        if (active != null && active.isOpen()) {
+            active.close();
+        }
+    }
+
+    public void connect(String authToken, int gameID, boolean observing) throws Exception {
+        sendCommand(new ConnectCommand(authToken, gameID, observing));
+    }
+
+    private void sendCommand(UserGameCommand command) throws Exception {
+        Session active = session;
+        if (active == null || !active.isOpen()) {
+            throw new IllegalStateException("WebSocket is disconnected");
+        }
+        active.getBasicRemote().sendText(gson.toJson(command));
     }
 
     @OnError
@@ -89,13 +114,5 @@ public class WebSocketCommunicator {
     public void resign(String authToken, int gameID) throws Exception {
         ResignCommand command = new ResignCommand(authToken, gameID);
         sendCommand(command);
-    }
-
-    private void sendCommand(UserGameCommand command) throws Exception {
-        if (session == null) {
-            throw new IllegalStateException("WebSocket not connected yet");
-        }
-        String json = gson.toJson(command);
-        session.getBasicRemote().sendText(json);
     }
 }
