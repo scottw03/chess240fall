@@ -318,7 +318,7 @@ public class Repl {
 
     private boolean isPromotionMove(ChessPosition start, ChessPosition end) {
         ChessGame game = client.getCurrentGame();
-        ChessPiece piece = game.getBoard().getPiece(start));
+        ChessPiece piece = game.getBoard().getPiece(start);
         if (piece == null || piece.getPieceType() != ChessPiece.PieceType.PAWN) {
             return false;
         }
@@ -342,6 +342,43 @@ public class Repl {
         }
     }
 
+    private void highlightMoves() {
+        try {
+            System.out.print("Piece position: ");
+            String square = scanner.nextLine();
+            ChessPosition position = parsePosition(square);
+            ChessGame game = client.getCurrentGame();
+            var moves = game.validMoves(position);
+            if (moves == null || moves.isEmpty()) {
+                System.out.println("No legal moves.");
+                return;
+            }
+            BoardRenderer.drawHighlightedBoard(
+                    game.getBoard(), position, moves, determinePerspective());
+        } catch (Exception ex) {
+            System.out.println(ex.getMessage());
+        }
+    }
 
+    private ChessGame.TeamColor determinePerspective() {
+        if ("BLACK".equals(client.getPlayerColor())) {
+            return ChessGame.TeamColor.BLACK;
+        }
+        return ChessGame.TeamColor.WHITE;
+    }
+
+    private void resignGame() throws Exception {
+        System.out.print("Are you sure? Action cannot be undone... (yes/no); ");
+        String answer = scanner.nextLine();
+        if (answer.equalsIgnoreCase("yes")) {
+            client.resignGame();
+            System.out.println("You resigned and now the game is over.");
+        }
+    }
+
+    private void leaveGame() throws Exception {
+        client.leaveGame();
+        System.out.println("You left the game.");
+    }
 
 }

@@ -159,7 +159,7 @@ public class BoardRenderer {
                 getPieceSymbol(piece));
     }
 
-    private static void drawHighlightedBoard(
+    public static void drawHighlightedBoard(
             ChessBoard board,
             ChessPosition selected,
             Collection<ChessMove> legalMoves,
